@@ -1284,6 +1284,8 @@ Examples:
 
 A cron job, or a program a process manager keeps running, is credited to cron or that manager; the description says what runs the manager (for example `which systemd runs as cron.service`).
 
+An **If Killed** line says whether the source starts the process again after a kill, and the setting that decides it: systemd's `Restart=` (split into a plain `kill` and `kill -9` for the `on-*` settings), launchd's `KeepAlive`, a container's restart policy, a Windows service's recovery actions, `daemon -r` under rc.d, or the process manager (pm2, supervisord, runit, s6, nssm and the rest). Each of them restarts only the process it watches, so for a process that one started, the line names that process instead. A **Stop** line gives the command that stops it so it stays stopped: `systemctl stop` (with the timer that would start it again), `launchctl bootout`, `docker stop`, `Stop-Service`, `service <name> stop`, `pm2 stop <app>`, `supervisorctl stop <program>`, `sv down` or `s6-svc -d`. In JSON they are the Source's `Restart` and `Stop`, left out when witr can't tell.
+
 A **Logs** line says where to read the source's logs: `journalctl` for systemd, the runtime's `logs` command for a container, a launchd job's output files or the unified log, Event Viewer for Windows services, `/var/log/messages` for rc.d, cron's log, `pm2 logs <app>` or `supervisorctl tail <program>`.
 
 Only **one primary source** is selected. If the original parent has exited and nothing about the process itself (its container, service unit, session or launchd job) explains it, the source is `unknown` rather than a guess; where init is the source, it stays `init`, noting that init only adopted it.
