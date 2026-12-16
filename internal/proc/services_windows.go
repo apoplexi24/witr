@@ -195,7 +195,7 @@ func ServiceRestartsOnFailure(name string) (restarts, ok bool) {
 	if err != nil {
 		return false, false
 	}
-	defer windows.CloseServiceHandle(scm)
+	defer func() { _ = windows.CloseServiceHandle(scm) }()
 	namePtr, err := windows.UTF16PtrFromString(name)
 	if err != nil {
 		return false, false
@@ -204,7 +204,7 @@ func ServiceRestartsOnFailure(name string) (restarts, ok bool) {
 	if err != nil {
 		return false, false
 	}
-	defer windows.CloseServiceHandle(svc)
+	defer func() { _ = windows.CloseServiceHandle(svc) }()
 
 	var needed uint32
 	err = windows.QueryServiceConfig2(svc, windows.SERVICE_CONFIG_FAILURE_ACTIONS, nil, 0, &needed)
