@@ -335,6 +335,7 @@ func TestParseJobPrint(t *testing.T) {
 		"\tpath = /Users/me/witr-macos-e2e/launchd/com.witre2e.agent.plist\n" +
 		"\tstdout path = /Users/me/witr-macos-e2e/logs/agent.out.log\n" +
 		"\tstderr path = /Users/me/witr-macos-e2e/logs/agent.err.log\n" +
+		"\tproperties = keepalive | inferred program\n" +
 		"\tsockets = {\n" +
 		"\t\tListener = {\n" +
 		"\t\t\tpath = /tmp/not-the-plist.sock\n" +
@@ -342,9 +343,10 @@ func TestParseJobPrint(t *testing.T) {
 		"\t}\n" +
 		"}\n"
 	want := jobFiles{
-		plist:  "/Users/me/witr-macos-e2e/launchd/com.witre2e.agent.plist",
-		stdout: "/Users/me/witr-macos-e2e/logs/agent.out.log",
-		stderr: "/Users/me/witr-macos-e2e/logs/agent.err.log",
+		plist:     "/Users/me/witr-macos-e2e/launchd/com.witre2e.agent.plist",
+		stdout:    "/Users/me/witr-macos-e2e/logs/agent.out.log",
+		stderr:    "/Users/me/witr-macos-e2e/logs/agent.err.log",
+		keepAlive: true,
 	}
 	if got := parseJobPrint(out); got != want {
 		t.Errorf("parseJobPrint = %+v, want %+v", got, want)

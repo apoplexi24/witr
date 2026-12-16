@@ -503,6 +503,7 @@ func jobInfo(label, domain, plistPath string, files jobFiles) *LaunchdInfo {
 			Domain:            domain,
 			StandardOutPath:   files.stdout,
 			StandardErrorPath: files.stderr,
+			KeepAlive:         files.keepAlive,
 		}
 	}
 
@@ -518,11 +519,15 @@ func jobInfo(label, domain, plistPath string, files jobFiles) *LaunchdInfo {
 			PlistPath:         plistPath,
 			StandardOutPath:   files.stdout,
 			StandardErrorPath: files.stderr,
+			KeepAlive:         files.keepAlive,
 		}
 	}
 
 	info := *parsed.info
 	info.Domain = domain
+	if files.keepAlive && !info.KeepAliveConditional {
+		info.KeepAlive = true
+	}
 	if info.StandardOutPath == "" {
 		info.StandardOutPath = files.stdout
 	}
@@ -614,7 +619,12 @@ func parseDomainJobs(out string) map[int]string {
 }
 
 // jobFiles are where a job's plist and output are, as launchd knows them.
-type jobFiles struct{ plist, stdout, stderr string }
+// keepAlive is launchd's own word that it restarts the job, which a job
+// submitted without a plist (launchctl submit) has too.
+type jobFiles struct {
+	plist, stdout, stderr string
+	keepAlive             bool
+}
 
 var printedJobs = newCache[jobFiles]()
 
@@ -667,6 +677,10 @@ func parseJobPrint(out string) jobFiles {
 			f.stdout = v
 		case "stderr path":
 			f.stderr = v
+		case "properties": // "keepalive | inferred program"
+			for _, p := range strings.Split(v, "|") {
+				f.keepAlive = f.keepAlive || strings.TrimSpace(p) == "keepalive"
+			}
 		}
 	}
 	return f

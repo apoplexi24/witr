@@ -12,6 +12,7 @@ import (
 	"unsafe"
 
 	"github.com/pranshuparmar/witr/internal/batch"
+	"golang.org/x/sys/windows"
 )
 
 const (
@@ -182,4 +183,42 @@ func utf16PtrToString(p *uint16) string {
 		return ""
 	}
 	return syscall.UTF16ToString((*[1 << 20]uint16)(unsafe.Pointer(p))[:])
+}
+
+// ServiceRestartsOnFailure reports whether the Service Control Manager
+// restarts a service when its process ends without the service stopping (a
+// kill, a crash): whether the first of the recovery actions set on its
+// Recovery tab is a restart. ok is false when the service's configuration
+// can't be read.
+func ServiceRestartsOnFailure(name string) (restarts, ok bool) {
+	scm, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_CONNECT)
+	if err != nil {
+		return false, false
+	}
+	defer windows.CloseServiceHandle(scm)
+	namePtr, err := windows.UTF16PtrFromString(name)
+	if err != nil {
+		return false, false
+	}
+	svc, err := windows.OpenService(scm, namePtr, windows.SERVICE_QUERY_CONFIG)
+	if err != nil {
+		return false, false
+	}
+	defer windows.CloseServiceHandle(svc)
+
+	var needed uint32
+	err = windows.QueryServiceConfig2(svc, windows.SERVICE_CONFIG_FAILURE_ACTIONS, nil, 0, &needed)
+	if err != windows.ERROR_INSUFFICIENT_BUFFER || needed < uint32(unsafe.Sizeof(windows.SERVICE_FAILURE_ACTIONS{})) {
+		return false, false
+	}
+	// A []uint64 keeps the buffer aligned for the struct and its pointers.
+	buf := make([]uint64, (needed+7)/8)
+	if err := windows.QueryServiceConfig2(svc, windows.SERVICE_CONFIG_FAILURE_ACTIONS, (*byte)(unsafe.Pointer(&buf[0])), uint32(len(buf)*8), &needed); err != nil {
+		return false, false
+	}
+	fa := (*windows.SERVICE_FAILURE_ACTIONS)(unsafe.Pointer(&buf[0]))
+	if fa.ActionsCount == 0 || fa.Actions == nil {
+		return false, true
+	}
+	return unsafe.Slice(fa.Actions, fa.ActionsCount)[0].Type == windows.SC_ACTION_RESTART, true
 }

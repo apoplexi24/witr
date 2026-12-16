@@ -59,22 +59,81 @@ func detectJobManager(ancestry []model.Process) *model.Source {
 			for i > 0 && cronName(ancestry[i-1]) != "" {
 				i--
 			}
-			return jobManagerSource(model.SourceCron, name, "Started by", ancestry[:i+1], "")
+			src := jobManagerSource(model.SourceCron, name, "Started by", ancestry[:i+1], "")
+			src.Restart = "no, but cron runs it again at its next scheduled time"
+			return src
 		}
 		for _, name := range managerNames(p) {
 			if label, ok := jobSupervisors[name]; ok {
+				below := ancestry[i+1:]
 				logs := supervisorLogs(label)
 				switch label {
 				case "pm2":
-					logs = pm2Logs(p, ancestry[i+1:])
+					logs = pm2Logs(p, below)
 				case "supervisord":
-					logs = supervisordLogs(ancestry[i+1:])
+					logs = supervisordLogs(below)
 				}
-				return jobManagerSource(model.SourceSupervisor, label, "Kept running by", ancestry[:i+1], logs)
+				src := jobManagerSource(model.SourceSupervisor, label, "Kept running by", ancestry[:i+1], logs)
+				src.Restart = managerRestart(label, below)
+				src.Stop = managerStop(label, p, below, src.Details["service"])
+				return src
 			}
 		}
 	}
 	return nil
+}
+
+// managerRestart says whether a process manager starts the target (the last
+// of below, the chain from the program it runs down to the target) again
+// after a kill. Each restarts the program it runs by default, and watches
+// only that process.
+func managerRestart(label string, below []model.Process) string {
+	if len(below) == 0 {
+		return ""
+	}
+	if len(below) > 1 {
+		return fmt.Sprintf("not by %s, which restarts the program only when its process (pid %d) exits", label, below[0].PID)
+	}
+	switch label {
+	case "pm2":
+		return "yes, unless the app has autorestart off (pm2)"
+	case "supervisord":
+		return "yes, unless the program has autorestart=false (supervisord)"
+	case "nssm":
+		return "yes, unless the service's AppExit setting says otherwise (nssm)"
+	case "runit", "s6":
+		return "yes, until its service is brought down (" + label + ")"
+	}
+	return "yes, unless its " + label + " config says otherwise"
+}
+
+// managerStop is the command that stops what manager (the manager's process)
+// runs for the target, so it stays stopped; "" where witr can't name it. runsv
+// and s6-supervise run in the service's directory; nssm runs as the Windows
+// service it is named for.
+func managerStop(label string, manager model.Process, below []model.Process, service string) string {
+	switch label {
+	case "pm2":
+		if cmd, app := pm2App(manager, below); app != "" {
+			return cmd + " stop " + app
+		}
+	case "supervisord":
+		return supervisorctl("stop", below)
+	case "runit", "s6":
+		dir := manager.WorkingDir
+		if !filepath.IsAbs(dir) || dir == "/" {
+			return ""
+		}
+		if label == "runit" {
+			return "sv down " + shellWord(dir)
+		}
+		return "s6-svc -d " + shellWord(dir)
+	case "nssm":
+		if service != "" {
+			return "nssm stop " + commandWord(service)
+		}
+	}
+	return ""
 }
 
 // sessionStarters are the programs a login session starts from, besides sshd

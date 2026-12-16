@@ -3,11 +3,13 @@
 package source
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 
+	procpkg "github.com/pranshuparmar/witr/internal/proc"
 	"github.com/pranshuparmar/witr/pkg/model"
 )
 
@@ -66,7 +68,9 @@ func detectBsdRc(ancestry []model.Process) *model.Source {
 			if path := resolveRcScript(p.Service); path != "" {
 				src.UnitFile = path
 				src.Description = readRcDescription(path)
+				src.Stop = "service " + shellWord(filepath.Base(path)) + " stop"
 			}
+			src.Restart = rcRestart(ancestry)
 
 			return src
 		}
@@ -96,12 +100,78 @@ func detectBsdRc(ancestry []model.Process) *model.Source {
 					Logs:        bsdRcLogs,
 					UnitFile:    path,
 					Description: readRcDescription(path),
+					Restart:     rcRestart(ancestry),
+					Stop:        "service " + shellWord(filepath.Base(path)) + " stop",
 				}
 			}
 		}
 	}
 
 	return nil
+}
+
+// rcRestart says whether the target (the last of ancestry) is started again
+// after a kill. rc.d starts a service once; a script that runs it under
+// daemon(8) with -r or -R restarts it, and daemon watches only its own child.
+func rcRestart(ancestry []model.Process) string {
+	for i := len(ancestry) - 2; i >= 0; i-- {
+		p := ancestry[i]
+		if filepath.Base(p.Command) != "daemon" || !daemonRestarts(p.Cmdline) {
+			continue
+		}
+		if i == len(ancestry)-2 {
+			return fmt.Sprintf("yes (daemon, pid %d, runs it with -r)", p.PID)
+		}
+		return fmt.Sprintf("not by daemon (pid %d), which restarts only its own child (pid %d)", p.PID, ancestry[i+1].PID)
+	}
+	return "no (rc.d starts it once)"
+}
+
+// daemonRestarts reports whether a daemon(8) command line asks it to restart
+// its child: -r, -R <delay>, --restart or --restart-delay, alone or (-r) in a
+// group of daemon's flags without arguments (-fr). Its options end at the
+// first word that isn't one, where the child's command starts.
+func daemonRestarts(cmdline string) bool {
+	fields := procpkg.SplitCommandLine(cmdline)
+	for i := 1; i < len(fields); i++ {
+		f := fields[i]
+		switch {
+		case f == "--" || !strings.HasPrefix(f, "-") || f == "-":
+			return false
+		case strings.HasPrefix(f, "--"):
+			name, _, hasValue := strings.Cut(f[2:], "=")
+			if name == "restart" || name == "restart-delay" {
+				return true
+			}
+			if !hasValue && daemonLongArgs[name] {
+				i++
+			}
+		default:
+			// A group of letters, up to one that takes an argument: the rest
+			// of the word, or else the next one.
+			for j, c := range f[1:] {
+				if c == 'r' || c == 'R' {
+					return true
+				}
+				if strings.ContainsRune(daemonShortArgs, c) {
+					if j == len(f)-2 {
+						i++
+					}
+					break
+				}
+			}
+		}
+	}
+	return false
+}
+
+// daemonShortArgs and daemonLongArgs are daemon(8)'s options that take an
+// argument.
+const daemonShortArgs = "lmoPpsTtu"
+
+var daemonLongArgs = map[string]bool{
+	"syslog-facility": true, "output-mask": true, "output-file": true, "supervisor-pidfile": true,
+	"child-pidfile": true, "syslog-priority": true, "syslog-tag": true, "title": true, "user": true,
 }
 
 func readRcDescription(path string) string {

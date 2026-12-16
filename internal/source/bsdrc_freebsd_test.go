@@ -50,3 +50,22 @@ func TestResolveRcScriptRejectsPaths(t *testing.T) {
 		}
 	}
 }
+
+// daemon(8) restarts its child with -r or -R, alone or grouped; an argument
+// or the child's own -r doesn't count.
+func TestDaemonRestarts(t *testing.T) {
+	for cmdline, want := range map[string]bool{
+		"daemon -r -P /var/run/x.pid /usr/local/bin/x": true,
+		"daemon -fr /usr/local/bin/x":                  true,
+		"daemon -R 5 /usr/local/bin/x":                 true,
+		"daemon --restart-delay=5 x":                   true,
+		"daemon -f -p /var/run/r.pid x -r":             false,
+		"daemon -t r x":                                false,
+		"daemon --title r x":                           false,
+		"daemon -f /usr/local/bin/x":                   false,
+	} {
+		if got := daemonRestarts(cmdline); got != want {
+			t.Errorf("daemonRestarts(%q) = %v, want %v", cmdline, got, want)
+		}
+	}
+}

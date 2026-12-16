@@ -59,7 +59,18 @@ var pm2Home = regexp.MustCompile(`God Daemon \((.+)\)$`)
 // is in its title on Unix; on Windows, which keeps no title in the command
 // line, it's the PM2_HOME the daemon was started with, if any.
 func pm2Logs(daemon model.Process, below []model.Process) string {
-	cmd := "pm2 logs"
+	cmd, app := pm2App(daemon, below)
+	if app != "" {
+		return cmd + " logs " + app
+	}
+	return cmd + " logs"
+}
+
+// pm2App is the pm2 command for daemon, with the PM2_HOME it needs (see
+// pm2Logs), and the app of below it runs, named for that command; "" when
+// it can't be told.
+func pm2App(daemon model.Process, below []model.Process) (cmd, app string) {
+	cmd = "pm2"
 	home := ""
 	if m := pm2Home.FindStringSubmatch(daemon.Cmdline); m != nil {
 		home = m[1]
@@ -81,15 +92,13 @@ func pm2Logs(daemon model.Process, below []model.Process) string {
 			}
 		}
 		if managed && name != "" {
-			return cmd + " " + commandWord(name)
+			return cmd, commandWord(name)
 		}
 	}
 	if home != "" && len(below) > 0 {
-		if id := pm2AppID(home, below[0].PID); id != "" {
-			return cmd + " " + id
-		}
+		return cmd, pm2AppID(home, below[0].PID)
 	}
-	return cmd
+	return cmd, ""
 }
 
 // ownPM2Home is the home a plain "pm2 logs" reads: ~/.pm2 of the user
@@ -137,6 +146,12 @@ func pm2AppID(home string, pid int) string {
 // supervisord to ask. "" when no environment says, as for another user's
 // program without root.
 func supervisordLogs(below []model.Process) string {
+	return supervisorctl("tail", below)
+}
+
+// supervisorctl is supervisorctl's command that runs action (tail, stop) on
+// the program, found as supervisordLogs says.
+func supervisorctl(action string, below []model.Process) string {
 	for _, p := range below {
 		var name, group, url string
 		for _, e := range p.Env {
@@ -160,7 +175,7 @@ func supervisordLogs(below []model.Process) string {
 		if url != "" {
 			cmd += " -s " + shellWord(url)
 		}
-		return cmd + " tail " + shellWord(name)
+		return cmd + " " + action + " " + shellWord(name)
 	}
 	return ""
 }

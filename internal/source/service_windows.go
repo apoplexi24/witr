@@ -19,6 +19,22 @@ func serviceDescription(name string) string {
 	return ""
 }
 
+// serviceRestart says whether Windows starts a service's process (pid) again
+// when it's killed, from the service's recovery actions; own is whether that
+// process is the target, as Windows watches only the service's own process.
+func serviceRestart(name string, pid int, own bool) string {
+	restarts, ok := procpkg.ServiceRestartsOnFailure(name)
+	switch {
+	case !ok:
+		return ""
+	case !restarts:
+		return "no (its recovery action isn't a restart)"
+	case !own:
+		return fmt.Sprintf("not by Windows, which restarts %s only when its process (pid %d) ends", name, pid)
+	}
+	return "yes (its recovery action is a restart)"
+}
+
 func detectWindowsService(ancestry []model.Process) *model.Source {
 	// 1. Check for explicit service name in process metadata (prioritize target)
 	for i := len(ancestry) - 1; i >= 0; i-- {
@@ -40,6 +56,8 @@ func detectWindowsService(ancestry []model.Process) *model.Source {
 			} else {
 				src.Description = serviceDescription(p.Service)
 				src.UnitFile = `HKLM\SYSTEM\CurrentControlSet\Services\` + p.Service
+				src.Restart = serviceRestart(p.Service, p.PID, i == len(ancestry)-1)
+				src.Stop = "Stop-Service -Name " + powerShellWord(p.Service, false)
 			}
 			return src
 		}

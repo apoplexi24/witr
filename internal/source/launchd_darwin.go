@@ -51,8 +51,37 @@ func detectLaunchd(ancestry []model.Process) *model.Source {
 	source := jobSource(info, target.Command)
 	if via.PID != 0 {
 		source.Details["job process"] = fmt.Sprintf("%s (pid %d)", via.Command, via.PID)
+		// launchd watches the job's own process, not what that started.
+		if info.KeepAlive || info.KeepAliveConditional {
+			source.Restart = fmt.Sprintf("not by launchd, which restarts %s only when its job process (pid %d) exits", source.Name, via.PID)
+		}
 	}
 	return source
+}
+
+// launchdRestart says whether launchd starts a job's process again after a
+// kill, from its KeepAlive, and whether a trigger starts it again anyway.
+func launchdRestart(info *launchd.LaunchdInfo) string {
+	switch {
+	case info.KeepAlive:
+		return "yes (KeepAlive)"
+	case info.KeepAliveConditional:
+		return "while its KeepAlive conditions hold"
+	case info.StartInterval > 0 || info.StartCalendarInterval != "" || len(info.WatchPaths) > 0 || len(info.QueueDirectories) > 0:
+		return "no, but launchd starts it again on its next trigger"
+	}
+	return "no"
+}
+
+// launchdStop is the launchctl command that unloads a job, so launchd stops
+// it and no longer restarts or triggers it, until the job is loaded again (at
+// the next login or boot, for a plist in a LaunchAgents or LaunchDaemons
+// folder). "" when the job's domain isn't known.
+func launchdStop(info *launchd.LaunchdInfo) string {
+	if info.Domain != "system" && !strings.Contains(info.Domain, "/") {
+		return ""
+	}
+	return "launchctl bootout " + shellWord(info.Domain+"/"+info.Label)
 }
 
 // SocketJobSource is the source of a port that launchd holds for a
@@ -74,6 +103,8 @@ func SocketJobSource(port int) (*model.Source, string) {
 		trigger += "; " + t
 	}
 	source.Details["triggers"] = trigger
+	// launchd itself holds the socket: no process of the job runs to kill.
+	source.Restart = ""
 	return source, source.Name
 }
 
@@ -85,6 +116,8 @@ func jobSource(info *launchd.LaunchdInfo, process string) *model.Source {
 		Name:        launchd.CleanLabel(info.Label),
 		Description: info.Comment,
 		Logs:        launchdLogs(info.StandardOutPath, info.StandardErrorPath, process),
+		Restart:     launchdRestart(info),
+		Stop:        launchdStop(info),
 		Details:     make(map[string]string),
 	}
 	if source.Name != info.Label {
@@ -114,14 +147,6 @@ func jobSource(info *launchd.LaunchdInfo, process string) *model.Source {
 	}
 	if len(triggerParts) > 0 {
 		source.Details["triggers"] = strings.Join(triggerParts, "; ")
-	}
-
-	// Add KeepAlive status
-	switch {
-	case info.KeepAliveConditional:
-		source.Details["keepalive"] = "While its KeepAlive conditions hold"
-	case info.KeepAlive:
-		source.Details["keepalive"] = "Yes (restarts if killed)"
 	}
 
 	return source

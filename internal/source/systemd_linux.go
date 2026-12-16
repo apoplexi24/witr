@@ -62,8 +62,65 @@ func detectSystemd(ancestry []model.Process) *model.Source {
 		Logs:    unitLogs(unitName, manager),
 		Details: map[string]string{},
 	}
-	enrichFromSystemd(src, unitName, manager)
+	unit := enrichFromSystemd(src, unitName, manager)
+	if strings.HasSuffix(unitName, ".service") {
+		src.Restart = systemdRestart(unitName, unit.restart, int(unit.mainPID), ancestry[len(ancestry)-1].PID, unit.timer)
+		src.Stop = unitStop(unitName, unit.timer, manager)
+	}
 	return src
+}
+
+// systemdRestart says whether systemd starts the target (pid) again after a
+// kill, from the service's Restart= setting. systemd counts an exit on
+// SIGTERM, SIGINT, SIGHUP or SIGPIPE as clean and SIGKILL's as not, so the
+// on-* settings split a plain kill from kill -9. It acts only when the
+// service's main process exits; a timer starts the service again whatever
+// the setting. "" when the setting is unknown.
+// ponytail: SuccessExitStatus= and RestartPreventExitStatus= can move a
+// signal from one side to the other; they aren't read.
+func systemdRestart(unit, setting string, mainPID, pid int, timer string) string {
+	var answer string
+	switch setting {
+	case "":
+		return ""
+	case "no":
+		answer = "no"
+	case "always":
+		answer = "yes"
+	case "on-success":
+		answer = "after a plain kill, not after kill -9"
+	case "on-failure", "on-abnormal", "on-abort":
+		answer = "after kill -9 or a crash, not after a plain kill"
+	case "on-watchdog":
+		answer = "no, only when its watchdog times out"
+	default:
+		answer = "as its setting says"
+	}
+	if setting != "no" && mainPID > 0 && mainPID != pid {
+		answer = fmt.Sprintf("not by systemd, which restarts %s only when its main process (pid %d) exits", unit, mainPID)
+	}
+	answer += " (Restart=" + setting + ")"
+	if timer != "" {
+		answer += "; " + timer + " starts it again on schedule"
+	}
+	return answer
+}
+
+// unitStop is the systemctl command that stops a service, with the timer
+// that would start it again. "" for another user's unit, which systemctl
+// --user can't reach for whoever runs witr.
+func unitStop(unit, timer string, manager int) string {
+	cmd := "systemctl stop "
+	if manager >= 0 {
+		if manager != geteuid() {
+			return ""
+		}
+		cmd = "systemctl --user stop "
+	}
+	if timer != "" {
+		cmd += shellWord(timer) + " "
+	}
+	return cmd + shellWord(unit)
 }
 
 // unitLogs is journalLogs for a unit of manager (-1 for the system's, else the
@@ -93,15 +150,15 @@ var geteuid = os.Geteuid
 // just leaves the corresponding field empty rather than failing detection. A
 // run over many processes reads each unit once, over one connection per
 // manager.
-func enrichFromSystemd(src *model.Source, unitName string, manager int) {
+func enrichFromSystemd(src *model.Source, unitName string, manager int) unitInfo {
 	if unitName == "" {
-		return
+		return unitInfo{}
 	}
 	key := unitName
 	if manager >= 0 {
 		key = strconv.Itoa(manager) + "/" + unitName
 	}
-	unit := unitMemo.Get(key, func() model.Source { return readUnit(unitName, manager) })
+	unit := unitMemo.Get(key, func() unitInfo { return readUnit(unitName, manager) })
 	if unit.Description != "" {
 		src.Description = unit.Description
 	}
@@ -111,13 +168,23 @@ func enrichFromSystemd(src *model.Source, unitName string, manager int) {
 	for k, v := range unit.Details {
 		src.Details[k] = v
 	}
+	return unit
 }
 
-var unitMemo batch.Memo[string, model.Source]
+// unitInfo is what witr reads of a unit: what it shows, and what decides
+// whether the unit starts its process again.
+type unitInfo struct {
+	model.Source
+	restart string // a service's Restart= setting
+	mainPID uint32 // a service's main process, 0 when it has none
+	timer   string // the timer that starts the service on a schedule
+}
+
+var unitMemo batch.Memo[string, unitInfo]
 
 // readUnit reads what enrichFromSystemd shows of a unit.
-func readUnit(unitName string, manager int) model.Source {
-	unit := model.Source{Details: map[string]string{}}
+func readUnit(unitName string, manager int) unitInfo {
+	unit := unitInfo{Source: model.Source{Details: map[string]string{}}}
 
 	ctx, cancel := context.WithTimeout(context.Background(), dbusTimeout)
 	defer cancel()
@@ -129,16 +196,19 @@ func readUnit(unitName string, manager int) model.Source {
 	defer release()
 
 	if props, err := conn.GetUnitPropertiesContext(ctx, unitName); err == nil {
-		applyUnitProperties(&unit, unitName, props)
+		applyUnitProperties(&unit.Source, unitName, props)
 	}
 
 	if strings.HasSuffix(unitName, ".service") {
 		if svc, err := conn.GetUnitTypePropertiesContext(ctx, unitName, "Service"); err == nil {
 			unit.Details["NRestarts"] = restartCount(svc)
+			unit.restart = stringProp(svc, "Restart")
+			unit.mainPID = uint32Prop(svc, "MainPID")
 		}
 		timerUnit := strings.TrimSuffix(unitName, ".service") + ".timer"
 		if sched := timerSchedule(ctx, conn, timerUnit); sched != "" {
 			unit.Details["schedule"] = sched
+			unit.timer = timerUnit
 		}
 	}
 	return unit
