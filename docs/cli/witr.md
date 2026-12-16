@@ -94,6 +94,7 @@ witr [process name...] [flags]
 
 * [witr all](witr_all.md)	 - Explain every running process, or every one that matches
 * [witr completion](witr_completion.md)	 - Generate the autocompletion script for the specified shell
+* [witr diff](witr_diff.md)	 - Compare two witr all --json snapshots
 
 
 ### Exit codes

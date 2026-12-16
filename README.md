@@ -736,6 +736,22 @@ steps:
     run: witr all --user "$(id -un)" --since 30m --short
 ```
 
+[`witr diff`](#72-witr-diff) compares snapshots taken before and after a step. This job fails when the install step leaves something new listening on every interface:
+
+```yaml
+steps:
+  - uses: pranshuparmar/setup-witr@v1
+  - run: witr all --listening --json > before.json
+  - run: ./install.sh
+  - name: Fail on new public listeners
+    run: |
+      witr all --listening --json > after.json
+      witr diff before.json after.json || true
+      witr diff before.json after.json --json | jq -e '
+        [.New[].Listeners[]?, .Changed[].ListenersAdded[]?]
+        | map(select(.Address == "0.0.0.0" or .Address == "::")) | length == 0'
+```
+
 setup-witr's README has more recipes, such as keeping a snapshot of every process with the job's results.
 
 ---
@@ -1209,6 +1225,20 @@ Color is used only when the output is a terminal. `--no-color`, or a `NO_COLOR` 
 - `--warnings` always narrows to processes with warnings, whatever the view; `--summary --tree` draws one tree.
 - witr itself and kernel threads are left out. Processes that can't be read are listed at the end (`Not read`), and a `Note` says when a filter may miss processes for lack of access, or names a `--user` that doesn't exist or a `--parent` that isn't running.
 
+### 7.2 `witr diff`
+
+```
+  -h, --help       help for diff
+      --json       show result as JSON
+      --no-color   disable colorized output
+```
+
+`witr diff before.json after.json` compares two `witr all --json` snapshots. It lists the processes that are **New** in the second one, the ones **Gone** from it, and the ones in both whose source, listening sockets or warnings **Changed**. Either file may be `-` for standard input.
+
+- A process counts as the same one in both snapshots when its PID and start time match, so a PID reused by a newer process shows as one gone and one new.
+- The snapshots must hold full reports: take them without `--short`, `--tree`, `--warnings`, `--env` or `--summary`. Filters are fine. With `witr all --listening --json`, a process that stops listening shows as Gone.
+- A `Note` says when the snapshots are of different hosts, were taken with different filters, or are in the reverse order.
+
 ---
 
 ## 8. Output Behavior
@@ -1230,6 +1260,8 @@ witr returns meaningful exit codes for use in scripts, CI pipelines, and monitor
 With several targets, the most severe result wins. Cause unknown ranks above warnings but below every failure (2 to 5).
 
 `witr all` exits `0` whenever it ran, since almost every machine has a process with warnings. It exits `2` when its names, `--pid`, `--port`, `--file` or `--container` match no process (`3` when it may be hidden from you), `4` on bad input, and `5` (or `3`) when it can't read the process list. With `--json`, stdout is always the snapshot document, with the reason in `Errors`.
+
+`witr diff` exits `0` when the snapshots don't differ, `1` when they do, and `4` when a file can't be read or isn't a full `witr all --json` snapshot.
 
 #### Example Usage:
 
@@ -1339,6 +1371,7 @@ Non‑blocking observations:
 | `witr all --json` | `{CapturedAt, Hostname, Version, BootedAt, Total, Filters, Processes, Errors, Notes}`. `Processes` has one entry per process, in PID order, in the shape of the mode used (the `--short`, `--tree`, `--warnings` and `--env` ones without `Target`; the full report's `Target` is the PID). `Total` counts every process before filtering; `Errors` lists processes that couldn't be read (`{PID, Command, Error}`), targets that found nothing (`{Target, Error}`), or why the run couldn't start; `Notes` says what the results may miss for lack of access |
 | `witr all --summary --json` | The same, with `Sources` in place of `Processes`: one `{Type, Name, Count, PIDs, WarningPIDs, Commands}` per source |
 | `witr all --summary --tree --json` | The same, with `Tree` in place of `Processes`: nested `{PID, Command, Source, Warnings, Children}`, with `PPID` and `ParentExited` where the parent exited, and `Context` on ancestors shown only to connect the processes that matched |
+| `witr diff --json` | `{Before, After, New, Gone, Changed, Notes}`. `Before` and `After` are `{File, CapturedAt, Hostname, Version, Total}`. `New` and `Gone` list `{PID, Command, Cmdline, User, StartedAt, Source: {Type, Name}, Listeners: [{Protocol, Address, Port}], Warnings}`; `Changed` entries are the same, as the second snapshot shows them, with `SourceBefore`, `ListenersAdded`, `ListenersRemoved`, `WarningsAdded` and `WarningsRemoved` for what changed |
 
 ---
 

@@ -36,6 +36,7 @@ Always give a target and `--json`, or use `witr all`. Without a target, `--json`
 | Every process with a name (nginx and its workers) | `witr all nginx --json` |
 | The whole machine at a glance | `witr all --summary --json` (processes grouped by what keeps them running) |
 | Everything matching a question | `witr all --json` with filters: `--user postgres`, `--source unknown` (nothing explains it), `--listening`, `--since 1h`, `--parent 1234` (everything it started), `--warnings` |
+| What a command or install step started, or left listening (releases after 0.4.0) | `witr all --json > before.json`, run it, `witr all --json > after.json`, then `witr diff before.json after.json --json`: `New`, `Gone` and `Changed` processes, with listeners and warnings. Exit 0 means no change, 1 a change |
 | A process's environment, only when the user asks for it (environment variables may hold secrets) | `witr --pid 1234 --env --json` |
 | More detail | add `--verbose` (memory, I/O, open files, socket state) |
 | A GitHub Actions job failed on a busy port | Add `uses: pranshuparmar/setup-witr@v1` to the workflow, then a step with `if: failure()` that runs `witr --port 5432` (see "In CI" below) |
