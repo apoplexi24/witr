@@ -74,7 +74,7 @@ func detectJobManager(ancestry []model.Process) *model.Source {
 					logs = supervisordLogs(below)
 				}
 				src := jobManagerSource(model.SourceSupervisor, label, "Kept running by", ancestry[:i+1], logs)
-				src.Restart = managerRestart(label, below)
+				src.Restart = ManagerRestart(label, below)
 				src.Stop = managerStop(label, p, below, src.Details["service"])
 				return src
 			}
@@ -83,11 +83,11 @@ func detectJobManager(ancestry []model.Process) *model.Source {
 	return nil
 }
 
-// managerRestart says whether a process manager starts the target (the last
+// ManagerRestart says whether a process manager starts the target (the last
 // of below, the chain from the program it runs down to the target) again
 // after a kill. Each restarts the program it runs by default, and watches
 // only that process.
-func managerRestart(label string, below []model.Process) string {
+func ManagerRestart(label string, below []model.Process) string {
 	if len(below) == 0 {
 		return ""
 	}

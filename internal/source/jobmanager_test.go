@@ -309,10 +309,10 @@ func TestWarningsSupervisorRootWorkingDir(t *testing.T) {
 func TestManagerRestartAndStop(t *testing.T) {
 	app := model.Process{PID: 4000001, Env: []string{"SUPERVISOR_PROCESS_NAME=web"}}
 	child := model.Process{PID: 4000003}
-	if got := managerRestart("supervisord", []model.Process{app}); got != "yes, unless the program has autorestart=false (supervisord)" {
+	if got := ManagerRestart("supervisord", []model.Process{app}); got != "yes, unless the program has autorestart=false (supervisord)" {
 		t.Errorf("program: %q", got)
 	}
-	if got := managerRestart("supervisord", []model.Process{app, child}); !strings.Contains(got, "not by supervisord") || !strings.Contains(got, "pid 4000001") {
+	if got := ManagerRestart("supervisord", []model.Process{app, child}); !strings.Contains(got, "not by supervisord") || !strings.Contains(got, "pid 4000001") {
 		t.Errorf("program's child: %q", got)
 	}
 	if got := managerStop("supervisord", model.Process{}, []model.Process{app}, ""); got != "supervisorctl stop web" {
