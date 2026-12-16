@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/pranshuparmar/witr/internal/output"
+	"github.com/pranshuparmar/witr/internal/snapshot"
 	"github.com/pranshuparmar/witr/pkg/model"
 )
 
@@ -85,6 +86,13 @@ func TestJSONContract(t *testing.T) {
 		{"witr all --env --json", all(output.AllEnv)},
 		{"witr all --summary --json", all(output.AllSummary)},
 		{"witr all --summary --tree --json", all(output.AllSummaryTree)},
+		{"witr diff --json", func() (string, error) {
+			var side output.DiffSide
+			contractFill(reflect.ValueOf(&side).Elem())
+			var d snapshot.Diff
+			contractFill(reflect.ValueOf(&d).Elem())
+			return output.DiffToJSON(side, side, d, []string{"note"})
+		}},
 	}
 
 	var b strings.Builder
