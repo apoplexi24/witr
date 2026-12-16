@@ -104,7 +104,7 @@ func runDiff(cmd *cobra.Command, args []string) error {
 // stdin for "-". It has to hold full reports, the only ones with each
 // process's source, sockets and warnings.
 func readSnapshot(name string, stdin io.Reader) (snapshotFile, error) {
-	var r io.Reader = stdin
+	r := stdin
 	if name != "-" {
 		f, err := os.Open(name)
 		if err != nil {
