@@ -791,6 +791,7 @@ Why It Exists :
 
 Source      : pm2 (supervisor)
 Description : Kept running by pm2 (pid 5034), which systemd runs as pm2-deploy.service
+If Killed   : yes, unless the app has autorestart off (pm2)
 Logs        : pm2 logs
 
 Working Dir : /srv/expense-manager
@@ -882,6 +883,8 @@ Why It Exists :
 Source      : apt-daily-upgrade.service (systemd)
 Description : Daily apt upgrade and clean activities
 Unit File   : /lib/systemd/system/apt-daily-upgrade.service
+If Killed   : no (Restart=no); apt-daily-upgrade.timer starts it again on schedule
+Stop        : systemctl stop apt-daily-upgrade.timer apt-daily-upgrade.service
 Logs        : journalctl -u apt-daily-upgrade.service
 ```
 
@@ -913,6 +916,8 @@ Why It Exists :
   systemd (pid 1) → containerd-shim (pid 3120) → gunicorn (pid 3141)
 
 Source      : docker (container)
+If Killed   : yes (restart policy: unless-stopped)
+Stop        : docker stop expense-manager-api-1
 Logs        : docker logs expense-manager-api-1
 
 Working Dir : /app
@@ -1041,6 +1046,7 @@ witr --port 5000 --json
     "Description": "Kept running by pm2 (pid 5034), which systemd runs as pm2-deploy.service",
     "UnitFile": "",
     "Logs": "pm2 logs",
+    "Restart": "yes, unless the app has autorestart off (pm2)",
     "Details": { "pid": "5034", "service": "pm2-deploy.service" }
   },
   "Warnings": null,

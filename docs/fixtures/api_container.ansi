@@ -8,13 +8,15 @@
 [94mCompose File[0m: /srv/expense-manager/docker-compose.yml
 [94mCompose Dir[0m : /srv/expense-manager
 [94mCommand[0m     : /usr/local/bin/python /usr/local/bin/gunicorn app:app --bind 0.0.0.0:8080 --workers 2
-[95mStarted[0m     : 5 days ago (Mon 2026-11-30 13:59:32 +00:00)
+[95mStarted[0m     : 5 days ago (Fri 2026-12-11 11:47:09 +00:00)
 [95mRestarts[0m    : 1 (policy: unless-stopped)
 
 [95mWhy It Exists[0m :
   systemd[0m ([90mpid 1[0m) [95m→[0m containerd-shim[0m ([90mpid 3120[0m) [95m→[0m [92mgunicorn[0m ([90mpid 3141[0m)
 
 [96mSource[0m      : docker (container)
+[96mIf Killed[0m   : yes (restart policy: unless-stopped)
+[96mStop[0m        : docker stop expense-manager-api-1
 [96mLogs[0m        : docker logs expense-manager-api-1
 
 [96mWorking Dir[0m : /app

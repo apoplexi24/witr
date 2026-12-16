@@ -62,6 +62,11 @@ type socket struct {
 type source struct {
 	Type, Name, Description, UnitFile, Logs string
 	Details                                 map[string]string
+	// A systemd service's Restart= setting, the timer that starts it, and
+	// its main process when that isn't the process the source is on; Stop
+	// is the command witr prints for it.
+	Restart, Timer, Stop string
+	MainPID              int
 }
 type proc struct {
 	PID, PPID                      int
@@ -500,7 +505,7 @@ func (m *machine) analyze(pid int, verbose, tree bool, t model.Target, cont *mod
 	for i, j := 0, len(chain)-1; i < j; i, j = i+1, j-1 {
 		chain[i], chain[j] = chain[j], chain[i]
 	}
-	src := m.resolveSource(target)
+	src := m.resolveSource(target, chain)
 	proc := chain[len(chain)-1]
 
 	var match *model.ContainerMatch
@@ -554,9 +559,21 @@ func (m *machine) analyze(pid int, verbose, tree bool, t model.Target, cont *mod
 	}
 
 	if src.Type == model.SourceContainer {
-		src.Logs = ""
+		src.Logs, src.Restart, src.Stop = "", "", ""
 		if match != nil {
 			src.Logs = model.ContainerLogsCommand(match.Runtime, match.Name, match.ID)
+			src.Stop = model.ContainerStopCommand(match.Runtime, match.Name, match.ID)
+			// The runtime restarts only the container's main process, the
+			// first of the chain in the container (pipeline.containerRestart).
+			src.Restart = model.ContainerRestart(match.Runtime, match.RestartPolicy)
+			for _, p := range chain {
+				if p.ContainerID == proc.ContainerID {
+					if p.PID != proc.PID && strings.HasPrefix(src.Restart, "yes") {
+						src.Restart = fmt.Sprintf("not by the runtime, which restarts the container only when its main process (pid %d) exits", p.PID)
+					}
+					break
+				}
+			}
 		}
 	}
 	restart := 0
@@ -600,13 +617,32 @@ func energyImpact(cpu float64) string {
 	return ""
 }
 
-// resolveSource is the process's source, or its nearest ancestor's.
-func (m *machine) resolveSource(target proc) model.Source {
+// resolveSource is the process's source, or its nearest ancestor's, with
+// whether a kill brings target back, as internal/source works it out: from
+// a service's Restart= setting and main process, or from the process manager
+// and the chain from the program it runs down to target (chain is target's
+// ancestry, top first).
+func (m *machine) resolveSource(target proc, chain []model.Process) model.Source {
 	p := target
 	for {
 		if p.Source != nil {
 			s := p.Source
-			return model.Source{Type: model.SourceType(s.Type), Name: s.Name, Description: s.Description, UnitFile: s.UnitFile, Logs: s.Logs, Details: s.Details}
+			src := model.Source{Type: model.SourceType(s.Type), Name: s.Name, Description: s.Description, UnitFile: s.UnitFile, Logs: s.Logs, Stop: s.Stop, Details: s.Details}
+			switch {
+			case src.Type == model.SourceSystemd && strings.HasSuffix(s.Name, ".service"):
+				main := s.MainPID
+				if main == 0 {
+					main = p.PID
+				}
+				src.Restart = witrsource.SystemdRestart(s.Name, s.Restart, main, target.PID, s.Timer)
+			case src.Type == model.SourceSupervisor && s.Details["pid"] != "":
+				for i := range chain {
+					if chain[i].PID == p.PID {
+						src.Restart = witrsource.ManagerRestart(s.Name, chain[i:])
+					}
+				}
+			}
+			return src
 		}
 		parent, ok := m.byPID[p.PPID]
 		if !ok || p.PPID == 0 {

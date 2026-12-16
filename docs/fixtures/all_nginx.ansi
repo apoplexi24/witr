@@ -1,4 +1,4 @@
-[94mSnapshot[0m    : webbox · Sat 2026-12-05 13:59:32 +00:00
+[94mSnapshot[0m    : webbox · Wed 2026-12-16 11:47:09 +00:00
 
 [96m----- [pid: 1201] -----[0m
 [94mTarget[0m      : nginx
@@ -6,7 +6,7 @@
 [94mProcess[0m     : [92mnginx[0m ([90mpid 1201[0m)
 [94mUser[0m        : root
 [94mCommand[0m     : nginx: master process /usr/sbin/nginx -g daemon off;
-[95mStarted[0m     : 6 days ago (Sun 2026-11-29 13:59:32 +00:00)
+[95mStarted[0m     : 6 days ago (Thu 2026-12-10 11:47:09 +00:00)
 
 [95mWhy It Exists[0m :
   systemd[0m ([90mpid 1[0m) [95m→[0m [92mnginx[0m ([90mpid 1201[0m)
@@ -14,6 +14,8 @@
 [96mSource[0m      : nginx.service (systemd)
 [96mDescription[0m : A high performance web server and a reverse proxy server
 [96mUnit File[0m   : /lib/systemd/system/nginx.service
+[96mIf Killed[0m   : no (Restart=no)
+[96mStop[0m        : systemctl stop nginx.service
 [96mLogs[0m        : journalctl -u nginx.service
 [92mSockets[0m     : 0.0.0.0:80 (TCP | LISTENING)
               0.0.0.0:443 (TCP | LISTENING)
@@ -24,7 +26,7 @@
 [94mProcess[0m     : [92mnginx[0m ([90mpid 1202[0m)
 [94mUser[0m        : www-data
 [94mCommand[0m     : nginx: worker process
-[95mStarted[0m     : 6 days ago (Sun 2026-11-29 13:59:32 +00:00)
+[95mStarted[0m     : 6 days ago (Thu 2026-12-10 11:47:09 +00:00)
 
 [95mWhy It Exists[0m :
   systemd[0m ([90mpid 1[0m) [95m→[0m nginx[0m ([90mpid 1201[0m) [95m→[0m [92mnginx[0m ([90mpid 1202[0m)
@@ -32,6 +34,8 @@
 [96mSource[0m      : nginx.service (systemd)
 [96mDescription[0m : A high performance web server and a reverse proxy server
 [96mUnit File[0m   : /lib/systemd/system/nginx.service
+[96mIf Killed[0m   : no (Restart=no)
+[96mStop[0m        : systemctl stop nginx.service
 [96mLogs[0m        : journalctl -u nginx.service
 
 [96m----- [pid: 1203] -----[0m
@@ -40,7 +44,7 @@
 [94mProcess[0m     : [92mnginx[0m ([90mpid 1203[0m)
 [94mUser[0m        : www-data
 [94mCommand[0m     : nginx: worker process
-[95mStarted[0m     : 6 days ago (Sun 2026-11-29 13:59:32 +00:00)
+[95mStarted[0m     : 6 days ago (Thu 2026-12-10 11:47:09 +00:00)
 
 [95mWhy It Exists[0m :
   systemd[0m ([90mpid 1[0m) [95m→[0m nginx[0m ([90mpid 1201[0m) [95m→[0m [92mnginx[0m ([90mpid 1203[0m)
@@ -48,6 +52,8 @@
 [96mSource[0m      : nginx.service (systemd)
 [96mDescription[0m : A high performance web server and a reverse proxy server
 [96mUnit File[0m   : /lib/systemd/system/nginx.service
+[96mIf Killed[0m   : no (Restart=no)
+[96mStop[0m        : systemctl stop nginx.service
 [96mLogs[0m        : journalctl -u nginx.service
 
 [94mProcesses[0m   : 3 of 26 match

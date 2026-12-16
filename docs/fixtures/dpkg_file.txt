@@ -3,7 +3,7 @@ Target      : unattended-upgr
 Process     : unattended-upgr (pid 33871)
 User        : root
 Command     : /usr/bin/python3 /usr/bin/unattended-upgrade --download-only
-Started     : 4 min ago (Sat 2026-12-05 13:55:32 +00:00)
+Started     : 4 min ago (Wed 2026-12-16 11:43:09 +00:00)
 
 Why It Exists :
   systemd (pid 1) → unattended-upgr (pid 33871)
@@ -11,4 +11,6 @@ Why It Exists :
 Source      : apt-daily-upgrade.service (systemd)
 Description : Daily apt upgrade and clean activities
 Unit File   : /lib/systemd/system/apt-daily-upgrade.service
+If Killed   : no (Restart=no); apt-daily-upgrade.timer starts it again on schedule
+Stop        : systemctl stop apt-daily-upgrade.timer apt-daily-upgrade.service
 Logs        : journalctl -u apt-daily-upgrade.service

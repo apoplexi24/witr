@@ -589,15 +589,17 @@ export class Engine {
       const pad = ul.length < 12 ? ' '.repeat(12 - ul.length) : ' ';
       o += color ? `${ESC.cyan}${ul}${ESC.reset}${pad}: ${r.source.unitFile}\n` : `${ul}${pad}: ${r.source.unitFile}\n`;
     }
-    // Source details (a launchd job's type, triggers and KeepAlive), before
-    // Logs; the plist is the Plist File line already.
+    // Source details (a launchd job's type and triggers), before what a kill
+    // does and Logs; the plist is the Plist File line already.
     const details = r.source.details || {};
-    for (const [key, dl] of [['type', 'Type'], ['plist', 'Plist'], ['triggers', 'Trigger'], ['keepalive', 'KeepAlive']]) {
+    for (const [key, dl] of [['type', 'Type'], ['plist', 'Plist'], ['triggers', 'Trigger']]) {
       const val = details[key];
       if (val === undefined || (key === 'plist' && val === r.source.unitFile)) continue;
       const lbl = ' '.repeat(14) + dl;
       o += color ? `${ESC.dim}${lbl}${ESC.reset} : ${val}\n` : `${lbl} : ${val}\n`;
     }
+    o += sourceLine('If Killed', sourceRestart(r), color);
+    o += sourceLine('Stop', sourceStop(r), color);
     o += logsLine(sourceLogs(r), color);
 
     // Context group.
@@ -1053,8 +1055,115 @@ function sourceLogs(r) {
 }
 
 function logsLine(logs, color) {
-  if (!logs) return '';
-  return color ? `${ESC.cyan}Logs${ESC.reset}        : ${logs}\n` : `Logs        : ${logs}\n`;
+  return sourceLine('Logs', logs, color);
+}
+
+// sourceLine mirrors output.printSourceLine: a Source group line, its label
+// padded to the column the others end at; none for an empty value.
+function sourceLine(label, value, color) {
+  if (!value) return '';
+  const pad = ' '.repeat(12 - label.length);
+  return color ? `${ESC.cyan}${label}${ESC.reset}${pad}: ${value}\n` : `${label}${pad}: ${value}\n`;
+}
+
+// containerStopCommand mirrors model.ContainerStopCommand: none for
+// Kubernetes, whose kubelet starts the container again.
+function containerStopCommand(runtime, name, id) {
+  if (runtime === 'k8s' || runtime === 'crictl') return '';
+  return containerLogsCommand(runtime, name, id).replace(/ logs /, ' stop ');
+}
+
+// containerRestart mirrors model.ContainerRestart: what the restart policy
+// does when the container's main process is killed.
+function containerRestart(runtime, policy) {
+  switch (runtime) {
+    case 'k8s': case 'crictl':
+      return "yes, by the kubelet, unless its pod's restartPolicy is Never";
+    case 'docker': case 'podman': case 'nerdctl': case 'containerd':
+      break;
+    default:
+      return '';
+  }
+  if (!policy || policy === 'no') return 'no (restart policy: no)';
+  if (policy.startsWith('on-failure')) return `yes, unless it exits with status 0 (restart policy: ${policy})`;
+  return `yes (restart policy: ${policy})`;
+}
+
+// containerLifecycle mirrors output.containerLifecycle: a running
+// container's restart answer and stop command.
+function containerLifecycle(m) {
+  if (m.state && m.state.toLowerCase() !== 'running') return ['', ''];
+  return [containerRestart(m.runtime, m.restartPolicy), containerStopCommand(m.runtime, m.name, m.id)];
+}
+
+// systemdRestart mirrors source.SystemdRestart.
+function systemdRestart(unit, setting, mainPID, pid, timer) {
+  if (!setting) return '';
+  let answer = {
+    no: 'no', always: 'yes',
+    'on-success': 'after a plain kill, not after kill -9',
+    'on-failure': 'after kill -9 or a crash, not after a plain kill',
+    'on-abnormal': 'after kill -9 or a crash, not after a plain kill',
+    'on-abort': 'after kill -9 or a crash, not after a plain kill',
+    'on-watchdog': 'no, only when its watchdog times out',
+  }[setting] || 'as its setting says';
+  if (setting !== 'no' && mainPID > 0 && mainPID !== pid) {
+    answer = `not by systemd, which restarts ${unit} only when its main process (pid ${mainPID}) exits`;
+  }
+  answer += ` (Restart=${setting})`;
+  if (timer) answer += `; ${timer} starts it again on schedule`;
+  return answer;
+}
+
+// managerRestart mirrors source.ManagerRestart; below is the chain from the
+// program the manager runs down to the target.
+function managerRestart(label, below) {
+  if (!below.length) return '';
+  if (below.length > 1) return `not by ${label}, which restarts the program only when its process (pid ${below[0].pid}) exits`;
+  switch (label) {
+    case 'pm2': return 'yes, unless the app has autorestart off (pm2)';
+    case 'supervisord': return 'yes, unless the program has autorestart=false (supervisord)';
+    case 'nssm': return "yes, unless the service's AppExit setting says otherwise (nssm)";
+    case 'runit': case 's6': return `yes, until its service is brought down (${label})`;
+  }
+  return `yes, unless its ${label} config says otherwise`;
+}
+
+// sourceRestart is Source.Restart, as the fixtures' generator works it out
+// with internal/source: from a container's restart policy and main process,
+// a service's Restart= setting and main process, or the process manager.
+function sourceRestart(r) {
+  const proc = r.ancestry.length > 0 ? r.ancestry[r.ancestry.length - 1] : r.process;
+  const s = r.source;
+  if (s.type === 'container') {
+    if (!r.container) return '';
+    const answer = containerRestart(r.container.runtime, r.container.restartPolicy);
+    const main = r.ancestry.find((p) => p.containerId === proc.containerId);
+    if (main && main.pid !== proc.pid && answer.startsWith('yes')) {
+      return `not by the runtime, which restarts the container only when its main process (pid ${main.pid}) exits`;
+    }
+    return answer;
+  }
+  // The process the source is on: the target's own, or the nearest
+  // ancestor's (Engine.resolveSource).
+  const at = r.ancestry.findLastIndex((p) => p.source === s);
+  if (s.type === 'systemd' && (s.name || '').endsWith('.service')) {
+    const owner = at >= 0 ? r.ancestry[at].pid : proc.pid;
+    return systemdRestart(s.name, s.restart, s.mainPid || owner, proc.pid, s.timer);
+  }
+  if (s.type === 'supervisor' && s.details && s.details.pid && at >= 0) {
+    return managerRestart(s.name, r.ancestry.slice(at));
+  }
+  return '';
+}
+
+// sourceStop is Source.Stop: a container's comes from its runtime, as its
+// logs do; other sources carry it.
+function sourceStop(r) {
+  if (r.source.type === 'container') {
+    return r.container ? containerStopCommand(r.container.runtime, r.container.name, r.container.id) : '';
+  }
+  return r.source.stop || '';
 }
 
 function containerSourceLabel(m) {
@@ -1126,6 +1235,9 @@ function renderContainerFallback(label, m, color, verbose, engine) {
   o += chainInline(containerChain(m), color) + '\n';
 
   o += color ? `\n${ESC.cyan}Source${ESC.reset}      : ${containerSourceLabel(m)}\n` : `\nSource      : ${containerSourceLabel(m)}\n`;
+  const [restart, stop] = containerLifecycle(m);
+  o += sourceLine('If Killed', restart, color);
+  o += sourceLine('Stop', stop, color);
   o += logsLine(containerLogsCommand(m.runtime, m.name, m.id), color);
 
   if (m.ports) o += containerSockets(m.ports, color);
@@ -1426,8 +1538,13 @@ function resultObject(r, engine) {
   if (r.children.length) o.Children = r.children.map((c) => processJSON(c, engine));
   o.Source = {
     Type: r.source.type, Name: r.source.name || '', Description: r.source.description || '',
-    UnitFile: r.source.unitFile || '', Logs: sourceLogs(r), Details: sortedMap(r.source.details),
+    UnitFile: r.source.unitFile || '', Logs: sourceLogs(r),
   };
+  // Restart and Stop are omitempty.
+  const restart = sourceRestart(r), stop = sourceStop(r);
+  if (restart) o.Source.Restart = restart;
+  if (stop) o.Source.Stop = stop;
+  o.Source.Details = sortedMap(r.source.details);
   o.Warnings = r.warnings.length ? r.warnings : null;
   if (r.container) o.Container = containerMatchJSON(r.container, engine);
   const si = r.socketInfo;
@@ -1517,12 +1634,13 @@ function containerToJSON(label, m, engine) {
     Networks: m.networks, Mounts: m.mounts, Ports: m.ports,
     ComposeProject: m.composeProject, ComposeService: m.composeService,
     ComposeConfigFile: m.composeConfigFile, ComposeWorkingDir: m.composeWorkingDir,
-    Source: containerSourceLabel(m), Logs: containerLogsCommand(m.runtime, m.name, m.id), Chain: containerChain(m),
+    Source: containerSourceLabel(m), Logs: containerLogsCommand(m.runtime, m.name, m.id),
+    Restart: containerLifecycle(m)[0], Stop: containerLifecycle(m)[1], Chain: containerChain(m),
     Warnings: containerWarnings(m).length ? containerWarnings(m) : null,
     Note: 'The owning process is not visible in this environment. This is common when the runtime runs in a separate namespace (e.g., Docker Desktop, WSL2 distro, macOS VM).',
   };
   // Drop empty optional fields to mirror `json:",omitempty"`.
-  for (const k of ['Command', 'State', 'Status', 'Health', 'RestartCount', 'RestartPolicy', 'CreatedAt', 'StartedAt', 'Networks', 'Mounts', 'Ports', 'ComposeProject', 'ComposeService', 'ComposeConfigFile', 'ComposeWorkingDir']) {
+  for (const k of ['Command', 'State', 'Status', 'Health', 'RestartCount', 'RestartPolicy', 'CreatedAt', 'StartedAt', 'Networks', 'Mounts', 'Ports', 'ComposeProject', 'ComposeService', 'ComposeConfigFile', 'ComposeWorkingDir', 'Restart', 'Stop']) {
     if (!obj[k]) delete obj[k];
   }
   return goJSON(obj);
