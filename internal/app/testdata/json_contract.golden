@@ -196,6 +196,8 @@ Source.Description string
 Source.Details.* string
 Source.Logs string
 Source.Name string
+Source.Restart string
+Source.Stop string
 Source.Type string
 Source.UnitFile string
 Target.Type string
@@ -521,6 +523,8 @@ Processes[].Source.Description string
 Processes[].Source.Details.* string
 Processes[].Source.Logs string
 Processes[].Source.Name string
+Processes[].Source.Restart string
+Processes[].Source.Stop string
 Processes[].Source.Type string
 Processes[].Source.UnitFile string
 Processes[].Target.Type string

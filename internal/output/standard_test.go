@@ -382,10 +382,12 @@ func TestRenderStandardLaunchdDetails(t *testing.T) {
 		Ancestry: []model.Process{{PID: 5, Command: "worker"}},
 		Source: model.Source{
 			Type: model.SourceLaunchd, Name: "com.example.worker", UnitFile: "/Users/a/Library/LaunchAgents/com.example.worker.plist",
-			Logs: "/tmp/worker.log",
+			Logs:    "/tmp/worker.log",
+			Restart: "yes (KeepAlive)",
+			Stop:    "launchctl bootout gui/501/com.example.worker",
 			Details: map[string]string{
 				"type": "Launch Agent", "plist": "/Users/a/Library/LaunchAgents/com.example.worker.plist",
-				"schedule": "StartInterval (every 1h)", "triggers": "RunAtLoad", "keepalive": "Yes (restarts if killed)",
+				"schedule": "StartInterval (every 1h)", "triggers": "RunAtLoad",
 			},
 		},
 	}
@@ -394,7 +396,8 @@ func TestRenderStandardLaunchdDetails(t *testing.T) {
 		"Plist File  : /Users/a/Library/LaunchAgents/com.example.worker.plist\n" +
 		"              Type : Launch Agent\n" +
 		"              Trigger : RunAtLoad\n" +
-		"              KeepAlive : Yes (restarts if killed)\n" +
+		"If Killed   : yes (KeepAlive)\n" +
+		"Stop        : launchctl bootout gui/501/com.example.worker\n" +
 		"Logs        : /tmp/worker.log\n"
 	if !strings.Contains(got, want) {
 		t.Errorf("launchd Source group: want\n%s\nin\n%s", want, got)

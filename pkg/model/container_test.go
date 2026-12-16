@@ -23,3 +23,27 @@ func TestShortContainerID(t *testing.T) {
 		t.Errorf("Apple's container logs command = %q", got)
 	}
 }
+
+// A restart policy says whether a killed container comes back, for the
+// runtimes that report one; Kubernetes' kubelet restarts it, so it has no
+// stop command that would last.
+func TestContainerRestartAndStop(t *testing.T) {
+	for _, tc := range []struct{ runtime, policy, want string }{
+		{"docker", "no", "no (restart policy: no)"},
+		{"podman", "", "no (restart policy: no)"},
+		{"docker", "always", "yes (restart policy: always)"},
+		{"docker", "on-failure:5", "yes, unless it exits with status 0 (restart policy: on-failure:5)"},
+		{"k8s", "", "yes, by the kubelet, unless its pod's restartPolicy is Never"},
+		{"lxc", "", ""},
+	} {
+		if got := ContainerRestart(tc.runtime, tc.policy); got != tc.want {
+			t.Errorf("ContainerRestart(%q, %q) = %q, want %q", tc.runtime, tc.policy, got, tc.want)
+		}
+	}
+	if got := ContainerStopCommand("docker", "web", ""); got != "docker stop web" {
+		t.Errorf("docker stop = %q", got)
+	}
+	if got := ContainerStopCommand("k8s", "", "a1b2c3d4e5f6"); got != "" {
+		t.Errorf("k8s stop = %q, want none", got)
+	}
+}

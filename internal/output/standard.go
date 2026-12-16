@@ -16,10 +16,9 @@ import (
 const MaxDisplayItems = 10
 
 var detailLabels = map[string]string{
-	"type":      "              Type",
-	"plist":     "              Plist",
-	"triggers":  "              Trigger",
-	"keepalive": "              KeepAlive",
+	"type":     "              Type",
+	"plist":    "              Plist",
+	"triggers": "              Trigger",
 }
 
 func formatDetailLabel(key string) string {
@@ -327,12 +326,12 @@ func RenderStandard(w io.Writer, r model.Result, colorEnabled bool, verbose bool
 		}
 	}
 
-	// Source details (a launchd job's type, triggers and KeepAlive) belong to
-	// the Source group, before Logs, which ends it as for every source. The
-	// plist is the Plist File line already.
+	// Source details (a launchd job's type and triggers) belong to the Source
+	// group, before what a kill does and Logs, which ends it as for every
+	// source. The plist is the Plist File line already.
 	if len(r.Source.Details) > 0 {
 		// Display in consistent order
-		detailKeys := []string{"type", "plist", "triggers", "keepalive"}
+		detailKeys := []string{"type", "plist", "triggers"}
 		for _, key := range detailKeys {
 			val, ok := r.Source.Details[key]
 			if !ok || (key == "plist" && val == r.Source.UnitFile) {
@@ -347,6 +346,8 @@ func RenderStandard(w io.Writer, r model.Result, colorEnabled bool, verbose bool
 		}
 	}
 
+	printSourceLine(out, "If Killed", r.Source.Restart, colorEnabled)
+	printSourceLine(out, "Stop", r.Source.Stop, colorEnabled)
 	printLogs(out, r.Source.Logs, colorEnabled)
 
 	// Context group
@@ -857,14 +858,21 @@ func sortSockets(sockets []model.Socket) {
 
 // printLogs prints where to read the process's logs, when that's known.
 func printLogs(out Printer, logs string, colorEnabled bool) {
-	if logs == "" {
+	printSourceLine(out, "Logs", logs, colorEnabled)
+}
+
+// printSourceLine prints a line of the Source group, label padded to the
+// column the other labels end at; nothing when value is "".
+func printSourceLine(out Printer, label, value string, colorEnabled bool) {
+	if value == "" {
 		return
 	}
-	logs = SanitizeTerminalLine(logs)
+	value = SanitizeTerminalLine(value)
+	pad := strings.Repeat(" ", 12-len(label))
 	if colorEnabled {
-		out.Printf("%sLogs%s        : %s\n", ColorCyan, ColorReset, logs)
+		out.Printf("%s%s%s%s: %s\n", ColorCyan, label, ColorReset, pad, value)
 	} else {
-		out.Printf("Logs        : %s\n", logs)
+		out.Printf("%s%s: %s\n", label, pad, value)
 	}
 }
 

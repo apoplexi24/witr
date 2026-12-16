@@ -22,5 +22,11 @@ type Source struct {
 	Description string
 	UnitFile    string
 	Logs        string // where to read its logs, e.g. a journalctl command
-	Details     map[string]string
+	// Restart says whether the source starts the process again after it is
+	// killed, and the setting that decides it; "" when the source has no say.
+	Restart string `json:",omitempty"`
+	// Stop is the command that stops what keeps the process running (its
+	// service, job, container or managed app), so it stays stopped.
+	Stop    string `json:",omitempty"`
+	Details map[string]string
 }

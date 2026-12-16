@@ -223,6 +223,9 @@ func renderContainerView(w io.Writer, targetLabel string, match *model.Container
 	} else {
 		out.Printf("\nSource      : %s\n", sourceLabel)
 	}
+	restart, stop := containerLifecycle(match)
+	printSourceLine(out, "If Killed", restart, colorEnabled)
+	printSourceLine(out, "Stop", stop, colorEnabled)
 	printLogs(out, model.ContainerLogsCommand(match.Runtime, match.Name, match.ID), colorEnabled)
 
 	if ports != "" {
@@ -256,6 +259,16 @@ func renderContainerView(w io.Writer, targetLabel string, match *model.Container
 	} else {
 		out.Printf("\nNote        : %s\n", note)
 	}
+}
+
+// containerLifecycle is whether the runtime starts a running container again
+// when its main process is killed, and the command that stops it; neither for
+// a container that isn't running.
+func containerLifecycle(match *model.ContainerMatch) (restart, stop string) {
+	if match.State != "" && !strings.EqualFold(match.State, "running") {
+		return "", ""
+	}
+	return model.ContainerRestart(match.Runtime, match.RestartPolicy), model.ContainerStopCommand(match.Runtime, match.Name, match.ID)
 }
 
 // restartsValue renders a restart count, with a container's restart policy
@@ -407,6 +420,8 @@ func ContainerFallbackToJSON(targetLabel string, match *model.ContainerMatch, wa
 		ComposeWorkingDir string `json:",omitempty"`
 		Source            string
 		Logs              string
+		Restart           string `json:",omitempty"`
+		Stop              string `json:",omitempty"`
 		Chain             []string
 		Warnings          []string
 		Note              string
@@ -449,6 +464,7 @@ func ContainerFallbackToJSON(targetLabel string, match *model.ContainerMatch, wa
 		Warnings:          warnings,
 		Note:              "The owning process is not visible in this environment. This is common when the runtime runs in a separate namespace (e.g., Docker Desktop, WSL2 distro, macOS VM).",
 	}
+	res.Restart, res.Stop = containerLifecycle(match)
 	if note != "" {
 		res.Note = note
 	}

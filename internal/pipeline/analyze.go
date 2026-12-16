@@ -122,6 +122,8 @@ func AnalyzePID(cfg AnalyzeConfig) (model.Result, error) {
 
 	if src.Type == model.SourceContainer {
 		src.Logs = containerLogs(container, proc)
+		src.Restart = containerRestart(container, ancestry)
+		src.Stop = containerStop(container, proc)
 	}
 
 	// Restarts by the managing system: a systemd unit's NRestarts, or the

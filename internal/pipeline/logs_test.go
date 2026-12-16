@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/pranshuparmar/witr/pkg/model"
@@ -28,5 +29,23 @@ func TestContainerLogs(t *testing.T) {
 		if got := containerLogs(tt.c, tt.p); got != tt.want {
 			t.Errorf("%s: containerLogs = %q, want %q", tt.name, got, tt.want)
 		}
+	}
+}
+
+// The runtime restarts only the container's main process: a process it
+// started isn't, whatever the policy.
+func TestContainerRestart(t *testing.T) {
+	c := &model.ContainerMatch{Runtime: "docker", RestartPolicy: "always"}
+	shim := model.Process{PID: 10}
+	main := model.Process{PID: 11, ContainerID: "abc"}
+	child := model.Process{PID: 12, ContainerID: "abc"}
+	if got := containerRestart(c, []model.Process{shim, main}); got != "yes (restart policy: always)" {
+		t.Errorf("main process: %q", got)
+	}
+	if got := containerRestart(c, []model.Process{shim, main, child}); !strings.Contains(got, "main process (pid 11)") {
+		t.Errorf("child process: %q", got)
+	}
+	if got := containerRestart(nil, []model.Process{shim, main}); got != "" {
+		t.Errorf("no details: %q, want none", got)
 	}
 }
