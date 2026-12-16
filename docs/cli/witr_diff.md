@@ -41,3 +41,14 @@ witr diff <before.json> <after.json> [flags]
 
 * [witr](witr.md)	 - Why is this running?
 
+
+### Exit codes
+
+| Code | Meaning |
+|------|---------|
+| 0 | Same: the snapshots don't differ |
+| 1 | Different: a process is new, gone or changed |
+| 4 | Invalid input: bad arguments, or a file that can't be read or isn't a full witr all --json snapshot |
+| 5 | Internal error: an unexpected failure occurred |
+
+Changed means a process's source, listening sockets or warnings changed; CPU, memory and connections don't count.

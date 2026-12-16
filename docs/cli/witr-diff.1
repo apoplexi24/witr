@@ -26,6 +26,23 @@ witr diff compares two snapshots taken with witr all --json: the processes new i
 	disable colorized output
 
 
+.SH EXIT STATUS
+.TP
+\fB0\fP
+Same: the snapshots don't differ
+.TP
+\fB1\fP
+Different: a process is new, gone or changed
+.TP
+\fB4\fP
+Invalid input: bad arguments, or a file that can't be read or isn't a full witr all --json snapshot
+.TP
+\fB5\fP
+Internal error: an unexpected failure occurred
+.PP
+Changed means a process's source, listening sockets or warnings changed; CPU, memory and connections don't count.
+
+
 .SH EXAMPLE
 .EX
 

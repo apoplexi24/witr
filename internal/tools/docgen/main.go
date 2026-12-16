@@ -104,6 +104,17 @@ var allExitCodes = [][2]string{
 
 const allNote = "Processes witr couldn't read are listed at the end of the output (Errors in JSON) and don't change the exit code."
 
+// diffExitCodes mirrors runDiff in internal/app: witr diff reports whether
+// the snapshots differ, as diff(1) does.
+var diffExitCodes = [][2]string{
+	{"0", "Same: the snapshots don't differ"},
+	{"1", "Different: a process is new, gone or changed"},
+	{"4", "Invalid input: bad arguments, or a file that can't be read or isn't a full witr all --json snapshot"},
+	{"5", "Internal error: an unexpected failure occurred"},
+}
+
+const diffNote = "Changed means a process's source, listening sockets or warnings changed; CPU, memory and connections don't count."
+
 // exitPages are the generated pages that get an exit-status section.
 var exitPages = []struct {
 	command string
@@ -112,6 +123,7 @@ var exitPages = []struct {
 }{
 	{"witr", exitCodes, severityNote},
 	{"witr all", allExitCodes, allNote},
+	{"witr diff", diffExitCodes, diffNote},
 }
 
 // insertSection adds text to a generated page just before marker, or at the

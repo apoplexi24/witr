@@ -1261,7 +1261,7 @@ With several targets, the most severe result wins. Cause unknown ranks above war
 
 `witr all` exits `0` whenever it ran, since almost every machine has a process with warnings. It exits `2` when its names, `--pid`, `--port`, `--file` or `--container` match no process (`3` when it may be hidden from you), `4` on bad input, and `5` (or `3`) when it can't read the process list. With `--json`, stdout is always the snapshot document, with the reason in `Errors`.
 
-`witr diff` exits `0` when the snapshots don't differ, `1` when they do, and `4` when a file can't be read or isn't a full `witr all --json` snapshot.
+`witr diff` exits `0` when the snapshots don't differ, `1` when they do, `4` when a file can't be read or isn't a full `witr all --json` snapshot, and `5` on an unexpected failure.
 
 #### Example Usage:
 
